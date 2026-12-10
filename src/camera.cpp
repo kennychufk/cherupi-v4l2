@@ -304,7 +304,7 @@ bool Camera::start() {
 
   libcamera::ControlList controls(lcam->controls());
   controls.set(libcamera::controls::AwbMode,
-               static_cast<int32_t>(libcamera::controls::AwbAuto));
+               static_cast<int32_t>(libcamera::controls::AwbModeAuto));
   if (af_continuous_.load()) {
     controls.set(libcamera::controls::AfMode,
                  static_cast<int32_t>(libcamera::controls::AfModeContinuous));
