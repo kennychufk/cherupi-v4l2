@@ -112,6 +112,7 @@ class WebSocketServer {
   void handleGetFrameDurationLimits(Socket* ws);
   void handleGetLensPositionLimits(Socket* ws);
   void handleGetFocusFomRegion(Socket* ws);
+  void handleGetTime(Socket* ws, const nlohmann::json& msg);
   // The configured FocusFoM region as JSON (the body of `focus_fom_region`),
   // or null when there is no camera to describe.
   nlohmann::json focusFomRegionJson() const;

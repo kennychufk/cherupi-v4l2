@@ -35,6 +35,7 @@ enum class CommandKind {
   GetLensPositionLimits,
   GetFocusFomRegion,
   StackCapture,
+  GetTime,
 };
 
 struct ParsedCommand {
@@ -63,7 +64,7 @@ ClientRole roleForPath(std::string_view path);
 // issue anything. An observer is limited to the read-only set — `discover`,
 // `get_state`, `start_stream`, `stop_stream`, `set_header_only`,
 // `get_frame_duration_limits`, `get_lens_position_limits`,
-// `get_focus_fom_region` — and everything
+// `get_focus_fom_region`, `get_time` — and everything
 // else is refused with an error carrying `code: "forbidden"`.
 bool isCommandPermitted(CommandKind kind, ClientRole role);
 
@@ -129,5 +130,14 @@ std::optional<std::string> sensorToDiscover(const nlohmann::json& params,
 // Convert a successful ProcessConfig build for a set_process_mode message. Returns
 // std::nullopt if the "mode" field is missing or unknown.
 std::optional<ProcessConfig> buildProcessConfig(const nlohmann::json& message);
+
+// The `time` reply to a `get_time` message (§4.20): `monotonic_us`, the
+// server's CLOCK_MONOTONIC in microseconds — the clock of every frame's
+// `timestamp_us` — read when the request is handled, plus the request's
+// `client_t` echoed back when it is a number, so a client can pair the reply
+// with its send time and estimate the offset between the two clocks from the
+// round trip.
+nlohmann::json buildTimeReply(const nlohmann::json& message,
+                              uint64_t monotonic_us);
 
 }  // namespace command_parser

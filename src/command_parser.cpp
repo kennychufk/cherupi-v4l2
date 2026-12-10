@@ -58,6 +58,8 @@ std::variant<ParsedCommand, std::string> parseCommand(std::string_view raw) {
     kind = CommandKind::GetFocusFomRegion;
   } else if (cmd == Protocol::CMD_STACK_CAPTURE) {
     kind = CommandKind::StackCapture;
+  } else if (cmd == Protocol::CMD_GET_TIME) {
+    kind = CommandKind::GetTime;
   } else {
     return "Unknown command: " + cmd;
   }
@@ -95,6 +97,7 @@ bool isCommandPermitted(CommandKind kind, ClientRole role) {
     case CommandKind::GetFrameDurationLimits:
     case CommandKind::GetLensPositionLimits:
     case CommandKind::GetFocusFomRegion:
+    case CommandKind::GetTime:
       return true;
     case CommandKind::Configure:
     case CommandKind::Unconfigure:
@@ -119,6 +122,7 @@ bool isCommandAllowed(CommandKind kind, CameraState current, ClientRole role) {
     case CommandKind::SetProcessMode:
     case CommandKind::ResetFrameCounts:
     case CommandKind::SetHeaderOnly:
+    case CommandKind::GetTime:
       return true;
     case CommandKind::Configure:
       return current == CameraState::IDLE;
@@ -345,6 +349,13 @@ std::variant<TriggerRequest, std::string> buildTriggerRequest(
   if (message.contains("skip_frames")) req.skip_frames = static_cast<int>(v);
   if (auto err = sendImageField(message, &req.send_image)) return *err;
   return req;
+}
+
+json buildTimeReply(const json& message, uint64_t monotonic_us) {
+  json reply = {{"type", Protocol::TYPE_TIME}, {"monotonic_us", monotonic_us}};
+  if (message.contains("client_t") && message["client_t"].is_number())
+    reply["client_t"] = message["client_t"];
+  return reply;
 }
 
 }  // namespace command_parser

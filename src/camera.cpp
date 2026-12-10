@@ -529,6 +529,17 @@ void Camera::onRequestComplete(libcamera::Request* request) {
     auto fom_meta = request->metadata().get(libcamera::controls::FocusFoM);
     if (fom_meta) focus_fom = *fom_meta;
 
+    // When the frame was exposed: the sensor's frame start (end of the first
+    // row's exposure, same CLOCK_MONOTONIC as hw_ts_ns) and the exposure time
+    // the IPA applied. hw_ts_ns itself is the buffer's completion, ~2 frame
+    // times later on the Pi (readout + ISP).
+    uint64_t sensor_ts_us = 0;
+    auto st_meta = request->metadata().get(libcamera::controls::SensorTimestamp);
+    if (st_meta && *st_meta > 0) sensor_ts_us = static_cast<uint64_t>(*st_meta) / 1000;
+    uint32_t exposure_us = 0;
+    auto et_meta = request->metadata().get(libcamera::controls::ExposureTime);
+    if (et_meta && *et_meta > 0) exposure_us = static_cast<uint32_t>(*et_meta);
+
     // Feed the capture watchdog: wall-clock arrival time plus an EMA of the
     // interval between arrivals. Done before the (potentially slow) frame copy
     // and callback below so a slow consumer doesn't look like a dead sensor.
@@ -641,6 +652,8 @@ void Camera::onRequestComplete(libcamera::Request* request) {
     frame->lens_position = lens_position;
     frame->af_state = af_state;
     frame->focus_fom = focus_fom;
+    frame->sensor_timestamp_us = sensor_ts_us;
+    frame->exposure_time_us = exposure_us;
 
     size_t total = 0;
     for (const auto& plane : buf->planes()) total += plane.length;

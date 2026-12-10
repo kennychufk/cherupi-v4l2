@@ -31,7 +31,7 @@ Permitted commands per role:
 
 | Command | commander | observer |
 |---|---|---|
-| `discover`, `get_state`, `get_frame_duration_limits`, `get_lens_position_limits`, `get_focus_fom_region` | ✓ | ✓ |
+| `discover`, `get_state`, `get_frame_duration_limits`, `get_lens_position_limits`, `get_focus_fom_region`, `get_time` | ✓ | ✓ |
 | `start_stream`, `stop_stream`, `set_header_only` | ✓ | ✓ (own stream only; see §4.7) |
 | `configure`, `unconfigure`, `start_cameras`, `stop_cameras`, `set_process_mode`, `trigger_capture`, `stack_capture`, `reset_frame_counts`, `set_lens_position`, `set_exposure_time`, `set_frame_duration` | ✓ | ✗ → `error` with `code: "forbidden"` (§7) |
 
@@ -655,7 +655,24 @@ Errors in `stack_result` (per camera): `exposure/gain did not settle …`, `expo
 
 Errors (immediate): not RUNNING, not configured with `raw`, an invalid field, named camera not running, no running cameras, `exposure_time` above a locked frame duration, a capture already in progress.
 
-### 4.20 Server response types (summary)
+### 4.20 `get_time`
+
+The server's clock, so a client can put frame timestamps on its own clock. Allowed for **both roles in any state**.
+
+```json
+{"cmd": "get_time", "client_t": 123456.789}
+```
+
+**Response** → `time`:
+```json
+{"type": "time", "monotonic_us": 5123456789, "client_t": 123456.789}
+```
+
+`monotonic_us` is the server's `CLOCK_MONOTONIC` in µs when the request was handled — the clock of every frame header's `timestamp_us` (§5.3). `client_t` is the request's own `client_t` echoed back when it is a number (any unit; omitted otherwise), so the reply can be paired with its send time.
+
+To estimate the offset, send `get_time` at local time `t0`, receive the reply at `t1`: the server's clock read `monotonic_us` at about `(t0 + t1) / 2`, within `± (t1 − t0) / 2`. Keep the sample with the smallest round trip over a few requests — a reply queued behind frame chunks on a busy socket has a long, asymmetric round trip. A frame's `host arrival − (timestamp_us − offset)` is then its capture-to-arrival latency. That latency is from `timestamp_us`, about where the frame leaves the ISP (§5.3), so it is the server's processing and queueing plus the transport. For **exposure-to-arrival** use `sensor_timestamp_us` (frame start) with `exposure_time_us` the same way, e.g. from the first row's mid-exposure: `host arrival − (sensor_timestamp_us − exposure_time_us / 2 − offset)`.
+
+### 4.21 Server response types (summary)
 
 | `type` | Fields | When |
 |---|---|---|
@@ -665,6 +682,7 @@ Errors (immediate): not RUNNING, not configured with `raw`, an invalid field, na
 | `frame_duration_limits` | `min`, `max`, `current` (`{min, max}` \| `null`) | Reply to `get_frame_duration_limits` |
 | `lens_position_limits` | `min`, `max`, `default` (number \| `null`), `num_cameras` | Reply to `get_lens_position_limits` |
 | `focus_fom_region` | `x`, `y`, `width`, `height`, `frame_width`, `frame_height`, `grid` | Reply to `get_focus_fom_region` (the same object rides on the `configure` status as `focus_fom_region`) |
+| `time` | `monotonic_us`, `client_t` (echoed when numeric) | Reply to `get_time` (§4.20) |
 | `stack_result` | `stack_id`, `cancelled`, `captures[]` | Asynchronous result of `stack_capture` (§4.19) — sent when every armed camera has finished, failed, or been cancelled by `stop_cameras`; the stacked images follow (§5.9) |
 | `trigger_result` | `trigger_id`, `cancelled`, `captures[]` | Asynchronous ack for `trigger_capture` (§4.17) — sent when every armed camera has delivered its frame (or the trigger was cancelled by `stop_cameras`); the frames follow (§5.9) |
 | `error` | `message`, optionally `code` and code-specific fields | Bad JSON, unknown command, wrong state, invalid arg, handler exception, infeasible mode (§4.6) |
@@ -693,9 +711,9 @@ A chunked transfer that stalls longer than `CHUNK_TIMEOUT` (5 s) is cleaned up s
 | Offset | Field | Type | Value |
 |---|---|---|---|
 | 0 | `magic` | `uint32` | `0x4348554E` (`'CHUN'`) |
-| 4 | `version` | `uint32` | `7` |
+| 4 | `version` | `uint32` | `9` |
 
-### 5.3 `ChunkHeader` (72 bytes, follows the start marker in the same message)
+### 5.3 `ChunkHeader` (88 bytes, follows the start marker in the same message)
 
 | Offset | Field | Type | Notes |
 |---|---|---|---|
@@ -709,7 +727,7 @@ A chunked transfer that stalls longer than `CHUNK_TIMEOUT` (5 s) is cleaned up s
 | 28 | `height` | `uint32` | Pixels — likewise |
 | 32 | `pixel_format` | `uint32` | FourCC: `V4L2_PIX_FMT_YUV420` = `'YU12'` = `0x32315559` for live and triggered frames; `'SF32'` = `0x32334653` for a stacked image (`frame_kind = 1`, §5.5) |
 | 36 | `frames_saved` | `uint32` | Saver's count for this camera at send time |
-| 40 | `timestamp_us` | `uint64` | Monotonic hardware capture timestamp in µs (from libcamera `FrameMetadata::timestamp / 1000`). Diff consecutive values for the same `camera_id` to compute actual inter-frame interval (real fps). `0` if unavailable. |
+| 40 | `timestamp_us` | `uint64` | `CLOCK_MONOTONIC` µs from libcamera `FrameMetadata::timestamp / 1000`: on a Pi 5 the YUV buffer's **completion**, about where the frame leaves the ISP and reaches the server (measured within 20 µs of it) — not the exposure; see `sensor_timestamp_us`. Diff consecutive values for the same `camera_id` to compute actual inter-frame interval (real fps). `0` if unavailable. |
 | 48 | `frame_duration_us` | `uint32` | Actual frame duration in µs as reported by the IPA/ISP in libcamera `FrameDuration` metadata. Reflects real per-frame cadence including any multi-camera ISP scheduling overhead. `0` if the metadata was not present. |
 | 52 | `corner_block_size` | `uint32` | Size in bytes of the detection block (§5.4) that follows this header in the same WS message. `0` when no block is present. |
 | 56 | `num_corner_sets` | `uint16` | Number of records packed in the detection block — `CornerSetHeader` when `detection_kind = 1`, `MarkerSetHeader` when `detection_kind = 2`. `0` when the block is absent. For `checkerboard` this is `0` or `1`; for `checkerboard2x2`, `0..4`; for `aruco` / `aruco2x2`, `0..N` markers. |
@@ -720,6 +738,9 @@ A chunked transfer that stalls longer than `CHUNK_TIMEOUT` (5 s) is cleaned up s
 | 66 | `frame_kind` | `uint8` | What the frame is: `0` = a live camera frame; `1` = a stacked raw image from `stack_capture` (§4.19) — `frame_id`, `timestamp_us`, `frame_duration_us` and the focus fields are those of the last summed frame, and `bytes_per_line` is `width × 4`; `2` = a frame taken by `trigger_capture` (§4.17). Kinds `1` and `2` are capture frames (§5.9). |
 | 67 | `reserved2` | `uint8` | Padding; always `0`. |
 | 68 | `focus_fom` | `int32` | libcamera `FocusFoM` for this frame: the IPA's contrast figure of merit averaged over a fixed central block of the image (§4.18). Larger is sharper. It is a relative score with no unit or fixed scale — compare it between frames of the **same camera** looking at the **same scene** (e.g. across a focus sweep), not across cameras or scenes. Independent of the AF mode. **`-1`** when libcamera reported no `FocusFoM` for the frame. Header-only and subsampled frames carry it too. |
+| 72 | `sensor_timestamp_us` | `uint64` | v9. libcamera `SensorTimestamp / 1000`, same `CLOCK_MONOTONIC` as `timestamp_us` and `get_time` (§4.20): the sensor's **frame start** — the end of the first row's exposure, the start of its readout. Measured on a Pi 5 (IMX519, 2328x1748 at 30 fps): 68.9 ms before `timestamp_us`, steady to ±10 µs (readout, ISP, and libcamera holding frames for its IPA). `0` when not reported, and on a stacked image. |
+| 80 | `exposure_time_us` | `uint32` | v9. libcamera `ExposureTime` applied to this frame, µs; `0` when not reported (and on a stacked image). The first row's exposure spans `[sensor_timestamp_us − exposure_time_us, sensor_timestamp_us]`, so its mid-exposure is `sensor_timestamp_us − exposure_time_us / 2`; later rows are later by their readout offset (rolling shutter). |
+| 84 | `reserved3` | `uint32` | Padding; always `0`. |
 
 Clients should key reassembly on `frame_uuid` (unique per frame) rather than `frame_id` (per-camera, resets on `reset_frame_counts`).
 
@@ -984,7 +1005,7 @@ at the sensor or its cable.
 
 ## 8. Versioning
 
-The binary protocol version is carried in `ChunkStartMarker.version` (currently `8`). Clients should reject frames whose `magic` or `version` they don't recognize. There is no explicit version field for the JSON control protocol — backward-incompatible changes will bump the binary version and be documented here.
+The binary protocol version is carried in `ChunkStartMarker.version` (currently `9`). Clients should reject frames whose `magic` or `version` they don't recognize. There is no explicit version field for the JSON control protocol — backward-incompatible changes will bump the binary version and be documented here.
 
 ### Version history
 
@@ -1002,3 +1023,4 @@ The binary protocol version is carried in `ChunkStartMarker.version` (currently 
 | `7` (stacking) | **Raw frame stacking.** `configure` gains `raw` and its reply a `raw` object (§4.3); new `stack_capture` command and asynchronous `stack_result` (§4.19); new `stack` process mode and its `stack_detect` param (§4.5), in which streams carry stacked images; `ChunkHeader` byte 66 (formerly `reserved2[0]`, always `0`) became `frame_kind` (`1` = stacked image) and a stacked image uses pixel format `'SF32'` (§5.5). Layout and size unchanged and a client sees `frame_kind = 1` only in the `stack` mode it asked for, so `version` stays `7`. |
 | `7` | `ChunkHeader` extended to 72 bytes: added `focus_fom` (int32, offset 68), the per-frame libcamera `FocusFoM` (`-1` if unavailable). New command `get_focus_fom_region` / `focus_fom_region` response (§4.18), observer-allowed, reports the fixed image region the IPA averages into it; the `configure` status carries the same object as `focus_fom_region` (§4.3). |
 | `8` | **Captures are commands, not modes.** The `trigger` and `stack` process modes are removed, with `trigger_skip_frames` and `stack_detect`; process modes are post-processing only (§4.5). `trigger_capture` and `stack_capture` run in any mode, apply the mode's detection, save nothing, and send their frames to the commander (§5.9): queued, never latest-wins, ahead of live frames. Both take `send_image` (default `true`), independent of header-only. `trigger_capture` validates its fields and caps `skip_frames` at 100; `trigger_result` drops `filename`. `stack_capture` drops `detect`, `subpix_window`, `save_image` and `output_dir` (ignored if sent); `stack_result` drops `detect`, `sets`, `detect_ms` and `filename` (detection rides on the frame) and is sent before detection. One capture of either kind at a time. `ChunkHeader` keeps 72 bytes: `reserved` (offset 58) became `capture_id`, `frame_kind = 2` marks a triggered frame, and a stacked image's `frame_id` is now its last summed frame (was the `stack_id`). |
+| `9` | `ChunkHeader` extended to 88 bytes: added `sensor_timestamp_us` (uint64, offset 72; libcamera `SensorTimestamp`, the sensor's frame start), `exposure_time_us` (uint32, offset 80; libcamera `ExposureTime`) and `reserved3` (uint32, offset 84), so a client can tell when a frame was exposed, not only when the server got it. New command `get_time` / `time` reply (§4.20): the server's `CLOCK_MONOTONIC`, the clock of both timestamps, for a client to put them on its own clock. `configure` takes `output_width` / `output_height` / `color_space` and replies with `output` (§4.3). |

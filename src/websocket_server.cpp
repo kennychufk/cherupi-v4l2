@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <iomanip>
 #include <sstream>
 #include <iostream>
@@ -226,6 +227,9 @@ void WebSocketServer::run() {
                       break;
                     case command_parser::CommandKind::GetFocusFomRegion:
                       handleGetFocusFomRegion(ws);
+                      break;
+                    case command_parser::CommandKind::GetTime:
+                      handleGetTime(ws, cmd.message);
                       break;
                   }
                 } catch (json::exception& e) {
@@ -1102,6 +1106,18 @@ void WebSocketServer::handleGetFocusFomRegion(Socket* ws) {
   response["type"] = Protocol::TYPE_FOCUS_FOM_REGION;
   response.update(body);
   ws->send(response.dump(), uWS::OpCode::TEXT);
+}
+
+// The server's clock, for a client to relate frame timestamps to its own
+// (§4.20). Read here, on the loop thread, as late as possible before the
+// reply is queued.
+void WebSocketServer::handleGetTime(Socket* ws, const json& msg) {
+  timespec ts{};
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  const uint64_t now_us = static_cast<uint64_t>(ts.tv_sec) * 1000000ULL +
+                          static_cast<uint64_t>(ts.tv_nsec) / 1000ULL;
+  ws->send(command_parser::buildTimeReply(msg, now_us).dump(),
+           uWS::OpCode::TEXT);
 }
 
 void WebSocketServer::startCaptureWatchdog() {

@@ -485,6 +485,8 @@ void StreamManager::streamingLoop() {
           meta->lens_position = frame->lens_position;
           meta->af_state = frame->af_state;
           meta->focus_fom = frame->focus_fom;
+          meta->sensor_timestamp_us = frame->sensor_timestamp_us;
+          meta->exposure_time_us = frame->exposure_time_us;
           const auto g = frame_subsample::subsampledGeometry(
               frame->width, frame->height, factor);
           meta->width = g.width;
@@ -831,6 +833,9 @@ bool StreamManager::sendChunkHeader(const ChunkedTransfer& transfer,
   header.frame_kind = static_cast<uint8_t>(frame.frame_kind);
   header.reserved2 = 0;
   header.focus_fom = frame.focus_fom;
+  header.sensor_timestamp_us = frame.sensor_timestamp_us;
+  header.exposure_time_us = frame.exposure_time_us;
+  header.reserved3 = 0;
 
   const uint8_t* header_bytes = reinterpret_cast<const uint8_t*>(&header);
   message.insert(message.end(), header_bytes,

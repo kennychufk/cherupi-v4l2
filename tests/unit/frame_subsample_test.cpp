@@ -29,6 +29,8 @@ FrameData makeGradientFrame(uint32_t width, uint32_t height, uint32_t stride) {
   f.lens_position = 2.5f;
   f.af_state = 2;
   f.focus_fom = 5678;
+  f.sensor_timestamp_us = 100000;
+  f.exposure_time_us = 16000;
 
   const size_t y_size = static_cast<size_t>(stride) * height;
   const size_t uv_size = static_cast<size_t>(stride / 2) * (height / 2);
@@ -109,6 +111,8 @@ TEST(FrameSubsampleTest, FactorTwoBoxAveragesEachPlane) {
   EXPECT_FLOAT_EQ(out.lens_position, 2.5f);
   EXPECT_EQ(out.af_state, 2);
   EXPECT_EQ(out.focus_fom, 5678);
+  EXPECT_EQ(out.sensor_timestamp_us, 100000u);
+  EXPECT_EQ(out.exposure_time_us, 16000u);
 }
 
 TEST(FrameSubsampleTest, FactorFourAveragesUniformFrameToItself) {

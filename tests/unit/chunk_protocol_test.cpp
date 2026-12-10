@@ -16,9 +16,10 @@ TEST(ChunkProtocolTest, StructSizesMatchWireFormat) {
   // v6 keeps ChunkHeader at 68 (one reserved2 byte became detection_kind) and
   // adds MarkerSetHeader (8 bytes) for the aruco detection block. v7 grew it
   // to 72 (added focus_fom int32). v8 keeps 72 (`reserved` became
-  // capture_id).
+  // capture_id). v9 grew it to 88 (sensor_timestamp_us uint64 +
+  // exposure_time_us uint32 + reserved3 uint32).
   EXPECT_EQ(sizeof(ChunkStartMarker), 8u);
-  EXPECT_EQ(sizeof(ChunkHeader), 72u);
+  EXPECT_EQ(sizeof(ChunkHeader), 88u);
   EXPECT_EQ(sizeof(ChunkData), 16u);
   EXPECT_EQ(sizeof(CornerSetHeader), 4u);
   EXPECT_EQ(sizeof(MarkerSetHeader), 8u);
@@ -26,9 +27,9 @@ TEST(ChunkProtocolTest, StructSizesMatchWireFormat) {
 
 TEST(ChunkProtocolTest, StartMarkerByteLayout) {
   ChunkStartMarker marker{};
-  // 'CHUN' little-endian = 4E 55 48 43, version 8 = 08 00 00 00
+  // 'CHUN' little-endian = 4E 55 48 43, version 9 = 09 00 00 00
   const uint8_t expected[8] = {0x4E, 0x55, 0x48, 0x43,
-                               0x08, 0x00, 0x00, 0x00};
+                               0x09, 0x00, 0x00, 0x00};
   EXPECT_EQ(0, std::memcmp(&marker, expected, sizeof(expected)));
 }
 
@@ -95,6 +96,10 @@ TEST(ChunkProtocolTest, ChunkHeaderFieldOffsetsAreStable) {
   EXPECT_EQ(reinterpret_cast<const uint8_t*>(&h.reserved2) - base, 67);
   // v7 addition
   EXPECT_EQ(reinterpret_cast<const uint8_t*>(&h.focus_fom) - base, 68);
+  // v9 additions
+  EXPECT_EQ(reinterpret_cast<const uint8_t*>(&h.sensor_timestamp_us) - base, 72);
+  EXPECT_EQ(reinterpret_cast<const uint8_t*>(&h.exposure_time_us) - base, 80);
+  EXPECT_EQ(reinterpret_cast<const uint8_t*>(&h.reserved3) - base, 84);
 }
 
 TEST(ChunkProtocolTest, CornerSetHeaderFieldOffsetsAreStable) {

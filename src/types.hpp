@@ -73,7 +73,7 @@ class Logger {
 // Chunked transfer structures
 struct ChunkStartMarker {
   uint32_t magic = 0x4348554E;  // 'CHUN' in hex
-  uint32_t version = 8;
+  uint32_t version = 9;
 } __attribute__((packed));
 
 struct ChunkHeader {
@@ -142,6 +142,19 @@ struct ChunkHeader {
   // comparable between frames of the same camera and scene. -1 when libcamera
   // reported no FocusFoM for the frame.
   int32_t focus_fom;
+  // v9 additions: when the frame was exposed, on the same clock as
+  // timestamp_us (CLOCK_MONOTONIC; `get_time`, §4.20).
+  // sensor_timestamp_us: libcamera `SensorTimestamp` / 1000 — the sensor's
+  //   frame start, i.e. the end of the first row's exposure and the start of
+  //   its readout. timestamp_us is later: about where the frame leaves the ISP
+  //   (~69 ms later for an IMX519 2328x1748 mode at 30 fps on a Pi 5).
+  //   0 when not reported (and for a stacked image).
+  // exposure_time_us: libcamera `ExposureTime` applied to this frame (µs);
+  //   0 when not reported. The first row's mid-exposure is
+  //   sensor_timestamp_us − exposure_time_us / 2.
+  uint64_t sensor_timestamp_us;
+  uint32_t exposure_time_us;
+  uint32_t reserved3;
 } __attribute__((packed));
 
 // Classifies the detection block appended to a ChunkHeader (its `detection_kind`
@@ -222,6 +235,10 @@ struct FrameData {
   float lens_position = std::numeric_limits<float>::quiet_NaN();  // dioptres
   uint8_t af_state = 0xFF;  // libcamera AfState enum, 0xFF = unavailable
   int32_t focus_fom = -1;   // libcamera FocusFoM (ChunkHeader v7), -1 = unavailable
+  // libcamera SensorTimestamp (µs, frame start) and ExposureTime (µs) of this
+  // frame (ChunkHeader v9); 0 = unavailable.
+  uint64_t sensor_timestamp_us = 0;
+  uint32_t exposure_time_us = 0;
   FrameKind frame_kind = FrameKind::LIVE;
   // trigger_id / stack_id of the capture that produced the frame; 0 = live.
   uint32_t capture_id = 0;
@@ -457,6 +474,7 @@ constexpr const char* CMD_GET_FRAME_DURATION_LIMITS = "get_frame_duration_limits
 constexpr const char* CMD_GET_LENS_POSITION_LIMITS = "get_lens_position_limits";
 constexpr const char* CMD_GET_FOCUS_FOM_REGION = "get_focus_fom_region";
 constexpr const char* CMD_STACK_CAPTURE = "stack_capture";
+constexpr const char* CMD_GET_TIME = "get_time";
 
 // Response types from server
 constexpr const char* TYPE_DISCOVERY = "discovery";
@@ -469,6 +487,7 @@ constexpr const char* TYPE_FRAME_DURATION_LIMITS = "frame_duration_limits";
 constexpr const char* TYPE_LENS_POSITION_LIMITS = "lens_position_limits";
 constexpr const char* TYPE_FOCUS_FOM_REGION = "focus_fom_region";
 constexpr const char* TYPE_STACK_RESULT = "stack_result";
+constexpr const char* TYPE_TIME = "time";
 
 // `code` values carried by `error` responses that clients may want to branch
 // on. Every other error is a plain message with no code.

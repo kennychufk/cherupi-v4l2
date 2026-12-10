@@ -396,6 +396,33 @@ TEST(CommandParserTest, StateGateGetFocusFomRegionRequiresConfiguredOrRunning) {
   EXPECT_TRUE(command_parser::isCommandAllowed(kind, CameraState::RUNNING));
 }
 
+TEST(CommandParserTest, ValidGetTime) {
+  auto r = command_parser::parseCommand(R"({"cmd":"get_time","client_t":12.5})");
+  ASSERT_TRUE(std::holds_alternative<ParsedCommand>(r));
+  EXPECT_EQ(std::get<ParsedCommand>(r).kind, CommandKind::GetTime);
+}
+
+TEST(CommandParserTest, GetTimeAllowedInEveryStateAndRole) {
+  for (auto st : {CameraState::IDLE, CameraState::CONFIGURED, CameraState::RUNNING}) {
+    EXPECT_TRUE(command_parser::isCommandAllowed(CommandKind::GetTime, st));
+    EXPECT_TRUE(command_parser::isCommandAllowed(CommandKind::GetTime, st,
+                                                 ClientRole::OBSERVER));
+  }
+  EXPECT_TRUE(command_parser::isCommandPermitted(CommandKind::GetTime,
+                                                 ClientRole::OBSERVER));
+}
+
+TEST(CommandParserTest, TimeReplyEchoesNumericClientT) {
+  auto j = command_parser::buildTimeReply(
+      nlohmann::json::parse(R"({"cmd":"get_time","client_t":1234.75})"), 987654321ULL);
+  EXPECT_EQ(j["type"], "time");
+  EXPECT_EQ(j["monotonic_us"].get<uint64_t>(), 987654321ULL);
+  EXPECT_DOUBLE_EQ(j["client_t"].get<double>(), 1234.75);
+  auto k = command_parser::buildTimeReply(
+      nlohmann::json::parse(R"({"cmd":"get_time","client_t":"x"})"), 1);
+  EXPECT_FALSE(k.contains("client_t"));
+}
+
 // --- Client roles ------------------------------------------------------------
 
 TEST(CommandParserTest, RoleForPathSelectsObserverOnlyForObserverPath) {

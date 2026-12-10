@@ -54,6 +54,8 @@ FrameData subsampleYuv420(const FrameData& src, uint32_t factor) {
   out.lens_position = src.lens_position;
   out.af_state = src.af_state;
   out.focus_fom = src.focus_fom;
+  out.sensor_timestamp_us = src.sensor_timestamp_us;
+  out.exposure_time_us = src.exposure_time_us;
 
   // Source layout (see docs/websocket-protocol.md §5.5): Y is bytes_per_line
   // x height, then U and V each (bytes_per_line / 2) x (height / 2).
