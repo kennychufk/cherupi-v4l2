@@ -563,6 +563,27 @@ TEST(CommandParserTest, BuildStackRequestRejectsBadInput) {
   }
 }
 
+TEST(CommandParserTest, OutputSizeParsesAndDefaultsToTheSensorMode) {
+  CameraConfig d = command_parser::buildCameraConfig(nlohmann::json::parse(R"({})"));
+  EXPECT_EQ(d.output_width, 0u);
+  EXPECT_EQ(d.outWidth(), d.width);
+  EXPECT_EQ(d.outHeight(), d.height);
+  CameraConfig c = command_parser::buildCameraConfig(nlohmann::json::parse(
+      R"({"width":2328,"height":1748,"output_width":256,"output_height":192})"));
+  EXPECT_EQ(c.width, 2328u);
+  EXPECT_EQ(c.height, 1748u);
+  EXPECT_EQ(c.outWidth(), 256u);
+  EXPECT_EQ(c.outHeight(), 192u);
+  EXPECT_TRUE(c.color_space.empty());
+  EXPECT_EQ(command_parser::buildCameraConfig(nlohmann::json::parse(
+                R"({"color_space":"sycc"})")).color_space, "sycc");
+  // A negative or non-numeric size is ignored.
+  CameraConfig bad = command_parser::buildCameraConfig(
+      nlohmann::json::parse(R"({"output_width":-5,"output_height":"x"})"));
+  EXPECT_EQ(bad.output_width, 0u);
+  EXPECT_EQ(bad.output_height, 0u);
+}
+
 TEST(CommandParserTest, RawConfigParses) {
   EXPECT_TRUE(command_parser::buildCameraConfig(nlohmann::json::parse(R"({"raw":true})")).raw);
   EXPECT_FALSE(command_parser::buildCameraConfig(nlohmann::json::parse(R"({})")).raw);

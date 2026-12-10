@@ -474,8 +474,15 @@ void WebSocketServer::handleConfigure(Socket* ws, const json& params) {
     // it with get_focus_fom_region.
     json response;
     response["type"] = Protocol::TYPE_STATUS;
-    response["message"] = "Configured: " + std::to_string(config.width) + "x" +
-                          std::to_string(config.height) + " YUV420";
+    response["message"] = "Configured: " + std::to_string(config.outWidth()) + "x" +
+                          std::to_string(config.outHeight()) + " YUV420";
+    // The YUV stream's size and the sensor mode it is scaled from.
+    response["output"] = {{"width", config.outWidth()},
+                          {"height", config.outHeight()},
+                          {"sensor_width", config.width},
+                          {"sensor_height", config.height}};
+    if (Camera* camera = camera_manager->getCamera(0))
+      response["output"]["color_space"] = camera->colorSpaceName();
     response["focus_fom_region"] = focusFomRegionJson();
     // The raw stream stack_capture reads, when asked for; null otherwise.
     response["raw"] = nullptr;

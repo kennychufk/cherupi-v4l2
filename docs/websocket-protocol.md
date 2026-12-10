@@ -161,6 +161,9 @@ Apply identical configuration to all cameras. Required state: **IDLE**.
 {"cmd": "configure", "params": {
   "width": 2328,
   "height": 1748,
+  "output_width": 256,
+  "output_height": 192,
+  "color_space": "sycc",
   "raw": false
 }}
 ```
@@ -173,6 +176,10 @@ All fields under `params` are optional; omitted fields keep server defaults (see
 
 **`width` × `height` must be one of the sensor's native modes** (as listed by `rpicam-hello --list-cameras`). The server pins libcamera to that mode, taking the mode's own raw bit depth from what the sensor advertises — it differs per mode on some sensors (IMX477: `1332x990` is 10-bit, `2028x1080` / `2028x1520` / `4056x3040` are 12-bit). Any other size fails with `error` `"Failed to configure cameras"`, and the server log lists the available modes.
 
+**`output_width` × `output_height`** (default: `width` × `height`): the size of the YUV420 stream, scaled from the sensor mode by the ISP. The field of view stays the mode's (no crop); only the stream gets smaller, e.g. `256 × 192` from the `2328 × 1748` mode for a low-latency, low-bandwidth stream. libcamera may round it to what the ISP supports (then logged as adjusted); every frame header's `width` / `height` and the reply's `output` give the size actually streamed. Frame-geometry quantities (detections, the FocusFoM region's `frame_*`) are in output pixels; the raw stream (`raw`) stays at the sensor mode's size.
+
+**`color_space`** (default: libcamera's choice for the video role): the YUV stream's colour space — `"sycc"` (sRGB primaries and transfer function, BT.601 matrix, full range: decode with full-range BT.601 to get sRGB), `"smpte170m"` or `"rec709"` (both limited range). Any other value fails the configure. The reply's `output.color_space` is what libcamera actually set (it may adjust).
+
 **Response (success)** → `status`, carrying the FocusFoM region for the configured mode (§4.18):
 ```json
 {"type": "status", "message": "Configured: 2328x1748 YUV420",
@@ -181,7 +188,7 @@ All fields under `params` are optional; omitted fields keep server defaults (see
                       "grid": {"size": 8, "first_col": 2, "first_row": 2,
                                "num_cols": 4, "num_rows": 4}}}
 ```
-`focus_fom_region` has the same fields as the `get_focus_fom_region` reply (§4.18) minus `type`; it is `null` only if no camera was configured.
+`focus_fom_region` has the same fields as the `get_focus_fom_region` reply (§4.18) minus `type`; it is `null` only if no camera was configured. `output` is `{"width", "height", "sensor_width", "sensor_height", "color_space"}`: the YUV stream's size, the sensor mode it is scaled from, and its colour space as libcamera configured it (`ColorSpace::toString()`, e.g. `"sYCC"`).
 
 The reply also carries `raw`: `null` unless configured with `raw: true`, else the raw stream as libcamera set it up — `{"format": "SBGGR16", "width": 4056, "height": 3040, "stride": 8112, "bit_depth": 12}`. `bit_depth` is the sensor mode's; samples are left-justified in 16 bits (a 12-bit value `v` reads as `v << 4`).
 

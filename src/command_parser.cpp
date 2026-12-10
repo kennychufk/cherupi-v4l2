@@ -151,6 +151,12 @@ CameraConfig buildCameraConfig(const json& params) {
   CameraConfig config;
   if (params.contains("width")) config.width = params["width"];
   if (params.contains("height")) config.height = params["height"];
+  if (params.contains("output_width") && params["output_width"].is_number_unsigned())
+    config.output_width = params["output_width"];
+  if (params.contains("output_height") && params["output_height"].is_number_unsigned())
+    config.output_height = params["output_height"];
+  if (params.contains("color_space") && params["color_space"].is_string())
+    config.color_space = params["color_space"].get<std::string>();
   if (params.contains("raw") && params["raw"].is_boolean())
     config.raw = params["raw"];
   return config;

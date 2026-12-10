@@ -138,6 +138,13 @@ class Camera {
     unsigned bit_depth = 0;
   };
   const RawStreamInfo& getRawStreamInfo() const { return raw_info_; }
+  // The YUV stream's colour space as configured (ColorSpace::toString(), e.g.
+  // "sYCC"); empty when not configured or libcamera reported none.
+  std::string colorSpaceName() const {
+    if (!cam_config || cam_config->size() == 0) return {};
+    const auto& cs = cam_config->at(0).colorSpace;
+    return cs ? cs->toString() : std::string();
+  }
   std::function<void()> onFrameAvailable;
   void setFrameAvailableCallback(std::function<void()> callback);
 

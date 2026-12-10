@@ -236,8 +236,20 @@ struct FrameData {
 
 // Camera configuration
 struct CameraConfig {
+  // The sensor mode (must be one of the sensor's native modes).
   uint32_t width = 2328;
   uint32_t height = 1748;
+  // The YUV420 stream's size, scaled from the sensor mode by the ISP; 0 =
+  // the sensor mode's own size. A small output keeps the mode's field of
+  // view at a fraction of the bytes (e.g. 256x192 from 2328x1748).
+  uint32_t output_width = 0;
+  uint32_t output_height = 0;
+  // The YUV stream's colour space: "" = libcamera's default for the role,
+  // or "sycc" (sRGB primaries + transfer, BT.601 full range: what a renderer's
+  // sRGB output encodes to), "smpte170m", "rec709".
+  std::string color_space;
+  uint32_t outWidth() const { return output_width ? output_width : width; }
+  uint32_t outHeight() const { return output_height ? output_height : height; }
   // Also capture the sensor's raw Bayer image, unpacked to 16 bits per sample
   // (no PISP_COMP1 compression), for `stack_capture`. The YUV420 main stream
   // is unaffected.

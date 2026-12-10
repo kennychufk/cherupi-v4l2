@@ -66,8 +66,23 @@ bool Camera::configure(size_t buffer_count) {
 
   libcamera::StreamConfiguration& stream_cfg = cam_config->at(0);
   stream_cfg.pixelFormat = libcamera::formats::YUV420;
-  stream_cfg.size = libcamera::Size(config.width, config.height);
+  stream_cfg.size = libcamera::Size(config.outWidth(), config.outHeight());
   stream_cfg.bufferCount = static_cast<unsigned int>(buffer_count);
+  if (!config.color_space.empty()) {
+    if (config.color_space == "sycc") {
+      stream_cfg.colorSpace = libcamera::ColorSpace::Sycc;
+    } else if (config.color_space == "smpte170m") {
+      stream_cfg.colorSpace = libcamera::ColorSpace::Smpte170m;
+    } else if (config.color_space == "rec709") {
+      stream_cfg.colorSpace = libcamera::ColorSpace::Rec709;
+    } else {
+      LOG_ERROR("Camera", "Camera " + std::to_string(camera_id) +
+                              ": unknown color_space '" + config.color_space +
+                              "' (sycc, smpte170m, rec709)");
+      releaseConfiguredResources();
+      return false;
+    }
+  }
 
   // Raw stream + sensorConfig together force the PiSP backend to select the
   // native sensor mode for this resolution. pixelFormat Bayer order is ignored
@@ -140,8 +155,13 @@ bool Camera::configure(size_t buffer_count) {
                            stream_cfg.pixelFormat.toString() + " size=" +
                            std::to_string(stream_cfg.size.width) + "x" +
                            std::to_string(stream_cfg.size.height));
-    config.width = stream_cfg.size.width;
-    config.height = stream_cfg.size.height;
+    if (config.output_width || config.output_height) {
+      config.output_width = stream_cfg.size.width;
+      config.output_height = stream_cfg.size.height;
+    } else {
+      config.width = stream_cfg.size.width;
+      config.height = stream_cfg.size.height;
+    }
   }
   if (cam_config->size() > 1) {
     sensor_mode_.width = cam_config->at(1).size.width;
@@ -401,7 +421,7 @@ bool Camera::unconfigure() {
 
 focus_region::Region Camera::getFocusFomRegion() const {
   return focus_region::fomRegion(sensor_mode_.width, sensor_mode_.height,
-                                 config.width, config.height);
+                                 config.outWidth(), config.outHeight());
 }
 
 bool Camera::mapBuffer(libcamera::FrameBuffer* buf,
